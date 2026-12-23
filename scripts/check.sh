@@ -5,14 +5,21 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-base="${CHECK_BASE:-origin/main}"
-
 echo "== personal and site information (ADR-0001)"
 python3 tools/check_neutral.py
-if git rev-parse --verify --quiet "$base" >/dev/null; then
-  python3 tools/check_neutral.py --commits "$base..HEAD"
+# Whose commits they are: CI names the author of the pull request or the account that pushed in
+# NEUTRAL_COMMITS_BY; a local run checks them as the maintainer's. CI names the commit before a push in
+# NEUTRAL_PUSH_BEFORE; a push is checked on the branch's own line, without the commits GitHub made itself.
+commits() {
+  if [ -n "${NEUTRAL_COMMITS_BY+set}" ]; then set -- "$@" --by "$NEUTRAL_COMMITS_BY"; fi
+  python3 tools/check_neutral.py --commits "$@"
+}
+if [ -n "${NEUTRAL_PUSH_BEFORE:-}" ] && [ "$NEUTRAL_PUSH_BEFORE" != 0000000000000000000000000000000000000000 ]; then
+  commits "$NEUTRAL_PUSH_BEFORE..HEAD" --push
+elif git rev-parse --verify --quiet origin/main >/dev/null; then
+  commits origin/main..HEAD
 else
-  echo "check_neutral: no $base to compare with, commit messages not checked"
+  echo "check_neutral: no origin/main in this checkout, commits not checked"
 fi
 python3 -m unittest discover -s tools -p "test_*.py"
 

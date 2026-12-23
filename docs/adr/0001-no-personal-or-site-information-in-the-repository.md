@@ -40,6 +40,16 @@ generic rules only is given. Decisions name a role ("maintainer"), never a perso
 field. The tool is adapted from the same check in other public repositories of the maintainer; its tests use the
 standard library only, so the repository needs no Python packages.
 
+**Commits.** Every commit message is checked. The maintainer's commits are also checked by author and committer: their
+addresses must be GitHub no-reply addresses (`<id>+<account>@users.noreply.github.com`, a bot's, or GitHub's own for
+merges) and their names hold no site term, so no work or private address reaches the history through a git
+configuration. Whose commits they are follows from the GitHub account that brought them, which GitHub vouches for:
+CI passes the author of the pull request or the account that pushed (`--by`, `NEUTRAL_COMMITS_BY`); the maintainer is
+the publishing account; a local run checks the commits as the maintainer's. Someone else's commits keep the identity
+their author chose, also where the message repeats it (`Signed-off-by:`). A push to `main` (`--push`,
+`NEUTRAL_PUSH_BEFORE`) is checked on the branch's own line without the merge and squash commits GitHub made itself;
+their content was checked in the pull request.
+
 Removing personal or site information from an accepted ADR is an editorial correction, like fixing a typo: the
 decision itself does not change, so it needs no superseding ADR.
 
@@ -49,9 +59,13 @@ decision itself does not change, so it needs no superseding ADR.
 * Good, because the list never enters the repository.
 * Bad, because CI only runs the generic rules (it has no list); the full check depends on the maintainer's machine.
 * Bad, because a list can only find what it names; new kinds of information still need attention.
+* Good, because anyone can contribute from their own account as they are.
+* Bad, because a commit the maintainer adds to someone else's pull request is checked as that person's; GitHub's
+  settings "Keep my email addresses private" and "Block command line pushes that expose my email" cover that case.
 * Neutral: commits published before this check existed are not rewritten.
 
 ### Confirmation
 
 `bash scripts/check.sh` fails on any hit, locally and in CI. `tools/test_check_neutral.py` covers each generic rule,
-the site terms and the publishing-account exception.
+the site terms, the publishing-account exception, the maintainer's and someone else's commits, a push with merged and
+squashed pull requests, and the refusals.
