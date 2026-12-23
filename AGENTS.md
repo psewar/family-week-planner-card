@@ -19,6 +19,8 @@ from the GitHub release. Why it is built this way: [docs/adr](docs/adr/README.md
 
 ## Every pull request brings
 
+- Tests for changed logic in `test/*.test.mjs` (`node --test`, nothing to register). Logic that can be tested without a
+  browser lives in its own module under `src/` without DOM or Home Assistant access (like `src/holidays.js`).
 - The rebuilt bundle: `npm run build`, commit `dist/family-week-planner-card.js` (the checks refuse a stale bundle).
 - A version bump when the card changes (semantic versioning): `npm version X.Y.Z --no-git-tag-version` (sets
   `package.json` and `package-lock.json`) and the same value in `CARD_VERSION` in `src/family-week-planner-card.js`.
@@ -36,9 +38,9 @@ from the GitHub release. Why it is built this way: [docs/adr](docs/adr/README.md
     npm ci
     bash scripts/check.sh
 
-Runs `tools/check_neutral.py` (files and the commit messages of the branch) with its tests, checks that the version is
-the same in all places and that `dist/` matches the source. Needs Node.js, npm, Python 3 and git. CI runs the same
-script.
+Runs `tools/check_neutral.py` (files and the commit messages of the branch) with its tests, the unit tests
+(`npm test`), checks that the version is the same in all places and that `dist/` matches the source. Needs Node.js,
+npm, Python 3 and git. CI runs the same script.
 
 ## Rules for the code
 
