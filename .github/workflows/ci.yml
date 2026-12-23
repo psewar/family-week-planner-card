@@ -14,7 +14,7 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          fetch-depth: 0  # scripts/check.sh checks the commits of the pull request or push (ADR-0001)
       - uses: actions/setup-node@v5
         with:
           node-version: 22
@@ -23,5 +23,8 @@ jobs:
       - name: Checks (personal and site information with the generic rules only)
         env:
           NEUTRAL_SITE_TERMS: "none: CI has no site term list; the maintainer runs the full check locally (ADR-0001)"
-          CHECK_BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || 'HEAD~1' }}
+          # Whose commits they are: the author of the pull request, or the account that pushed (ADR-0001).
+          NEUTRAL_COMMITS_BY: ${{ github.event.pull_request.user.login || github.actor }}
+          # A push is checked from the commit before it; a pull request from origin/main.
+          NEUTRAL_PUSH_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
         run: bash scripts/check.sh
