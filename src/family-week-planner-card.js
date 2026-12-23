@@ -18,8 +18,9 @@
 import { LitElement, html, css } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import { classMap } from "lit/directives/class-map.js";
+import { normalizeHolidayEntities, holidaysByDay } from "./holidays.js";
 
-const CARD_VERSION = "0.9.1";
+const CARD_VERSION = "0.10.0";
 
 const WEEKDAYS = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
 
@@ -348,6 +349,7 @@ class FamilyWeekPlannerCard extends LitElement {
     _rowH: { state: true },
     _scope: { state: true },
     _todos: { state: true },
+    _holidays: { state: true },
   };
 
   constructor() {
@@ -367,6 +369,8 @@ class FamilyWeekPlannerCard extends LitElement {
     this._toast = null;
     this._scope = null; // pending "this / this and future / all" question for a series
     this._todos = {}; // entity_id -> to-do items
+    this._holidays = [[], [], [], [], [], [], []]; // per weekday: names from the holiday calendars
+    this._holidaySig = undefined;
     this._todoSubs = [];
     this._todoSig = undefined;
     this._cleaned = new Set();
@@ -444,6 +448,7 @@ class FamilyWeekPlannerCard extends LitElement {
     if (!config || !config.entity) {
       throw new Error("family-week-planner-card: 'entity' (a calendar entity) is required.");
     }
+    const prevHolidays = this.config ? this.config.holiday_entities.join("|") : null;
     this.config = {
       title: config.title,
       entity: config.entity,
@@ -479,6 +484,9 @@ class FamilyWeekPlannerCard extends LitElement {
       default_kind: config.default_kind === "task" ? "task" : "event",
       // Optional HA entity (input_select / input_text) whose entries define the rows.
       persons_entity: config.persons_entity || null,
+      // Optional calendars with holidays: their names appear in the day header and the day column
+      // is lightly hatched. Their events are not shown as entries in the grid.
+      holiday_entities: normalizeHolidayEntities(config.holiday_entities),
     };
     // Rows may be given with just a name and one color; derive the rest. The fallback row is
     // always present so events/tasks without a matching person have a place to land.
@@ -488,6 +496,11 @@ class FamilyWeekPlannerCard extends LitElement {
       this.config.persons = [...this.config.persons, personFromColor(fb, "#546e7a", this.config.persons.length, { alpha: 0.14 })];
     }
     this._personsStamp = undefined;
+    // Holiday calendars changed (e.g. in the visual editor): load the new ones or clear the old names.
+    if (prevHolidays !== null && prevHolidays !== this.config.holiday_entities.join("|")) {
+      this._holidaySig = undefined;
+      this._loadHolidays();
+    }
   }
 
   static getConfigElement() {
@@ -522,6 +535,15 @@ class FamilyWeekPlannerCard extends LitElement {
         const first = this._todoSig === undefined;
         this._todoSig = sig;
         if (!first) this._loadTodos();
+      }
+    }
+    // Holiday calendars: reload the names when one of them changes.
+    if (this.config.holiday_entities.length) {
+      const hs = this.config.holiday_entities.map((id) => (hass.states[id] || {}).last_updated || "missing").join("|");
+      if (hs !== this._holidaySig) {
+        const first = this._holidaySig === undefined;
+        this._holidaySig = hs;
+        if (!first) this._loadHolidays();
       }
     }
     // Rows maintained in HA: re-render (and re-measure) when the helper changes.
@@ -714,6 +736,7 @@ class FamilyWeekPlannerCard extends LitElement {
     const end = addDays(start, 7);
     this._loading = true;
     const todosP = this._loadTodos();
+    const holidaysP = this._loadHolidays();
     try {
       const path = `calendars/${this.config.entity}?start=${encodeURIComponent(
         start.toISOString()
@@ -725,9 +748,36 @@ class FamilyWeekPlannerCard extends LitElement {
       console.error("family-week-planner-card: failed to load events", e);
       this._events = [];
     } finally {
-      await todosP;
+      await Promise.all([todosP, holidaysP]);
       this._loading = false;
     }
+  }
+
+  async _loadHolidays() {
+    const ids = this.config.holiday_entities;
+    if (!ids.length || !this._hass) {
+      this._holidays = [[], [], [], [], [], [], []];
+      return;
+    }
+    const weekStart = this._weekStart;
+    const end = addDays(weekStart, 7);
+    const lists = await Promise.all(
+      ids.map(async (id) => {
+        const path = `calendars/${id}?start=${encodeURIComponent(weekStart.toISOString())}&end=${encodeURIComponent(end.toISOString())}`;
+        try {
+          const events = await this._hass.callApi("GET", path);
+          return Array.isArray(events) ? events : [];
+        } catch (e) {
+          // network or backend failure of one calendar: show the week without its holidays
+          // eslint-disable-next-line no-console
+          console.error("family-week-planner-card: failed to load holiday calendar", id, e);
+          return [];
+        }
+      })
+    );
+    // the user may have moved to another week while the requests were running
+    if (weekStart !== this._weekStart) return;
+    this._holidays = holidaysByDay(lists.flat(), weekStart);
   }
 
   _parseSummary(summary) {
@@ -1539,9 +1589,13 @@ class FamilyWeekPlannerCard extends LitElement {
               <tr>
                 <th class="corner"></th>
                 ${days.map(
-                  (d, i) => html`<th class=${classMap({ today: i === todayCol })}>
-                    ${WEEKDAYS[i]}<br /><span class="dnum">${fmtDM(d)}</span>
-                  </th>`
+                  (d, i) => {
+                    const hol = this._holidays[i] || [];
+                    return html`<th class=${classMap({ today: i === todayCol, holiday: hol.length > 0 })}>
+                      ${WEEKDAYS[i]}<br /><span class="dnum">${fmtDM(d)}</span>
+                      ${hol.length ? html`<span class="hname" title=${hol.join(" · ")}>${hol.join(" · ")}</span>` : ""}
+                    </th>`;
+                  }
                 )}
               </tr>
             </thead>
@@ -1562,7 +1616,7 @@ class FamilyWeekPlannerCard extends LitElement {
                     const cellItems = items.filter((it) => it.dayOffset === i && it.personKey === p.key);
                     const over = !!this._drag && !!this._drag.target && this._drag.target.person === p.key && this._drag.target.day === i;
                     return html`<td
-                      class=${classMap({ today: i === todayCol, cell: true, dropover: over })}
+                      class=${classMap({ today: i === todayCol, cell: true, dropover: over, holiday: (this._holidays[i] || []).length > 0 })}
                       style=${styleMap({ height: rowH, background: `rgba(${p.color},${p.alpha ?? 0.13})` })}
                       data-person=${p.key}
                       data-day=${i}
@@ -2291,6 +2345,21 @@ class FamilyWeekPlannerCard extends LitElement {
     td.today {
       background: rgba(255, 255, 255, 0.13) !important;
     }
+    /* holiday: name under the date, column very lightly hatched (on top of row colour and today) */
+    thead th .hname {
+      display: block;
+      margin-top: 2px;
+      font-size: 11.5px;
+      font-weight: normal;
+      opacity: 0.75;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    thead th.holiday,
+    td.holiday {
+      background-image: repeating-linear-gradient(135deg, rgba(255, 255, 255, 0.045) 0 2px, transparent 2px 9px) !important;
+    }
 
     /* ---- dialog ---- */
     .overlay {
@@ -2868,6 +2937,24 @@ class FamilyWeekPlannerCardEditor extends LitElement {
     this._setTodos(list);
   }
 
+  /* holiday calendars */
+  get _holidayList() {
+    return normalizeHolidayEntities(this._config.holiday_entities);
+  }
+  _setHolidays(list) {
+    const out = normalizeHolidayEntities(list);
+    this._emit({ holiday_entities: out.length ? out : undefined });
+  }
+  _holidayChange(i, id) {
+    const list = [...this._holidayList];
+    if (id) list[i] = id;
+    else list.splice(i, 1);
+    this._setHolidays(list);
+  }
+  _holidayAdd(id) {
+    if (id) this._setHolidays([...this._holidayList, id]);
+  }
+
   render() {
     if (!this._config) return html``;
     const c = this._config;
@@ -2926,6 +3013,28 @@ class FamilyWeekPlannerCardEditor extends LitElement {
         </div>
         <label class="chk"><input type="checkbox" .checked=${c.show_toolbar !== false} @change=${(e) => this._emit({ show_toolbar: e.target.checked ? undefined : false })} /> Wochen-Navigation anzeigen</label>
         <label class="chk"><input type="checkbox" .checked=${c.drag !== false} @change=${(e) => this._emit({ drag: e.target.checked ? undefined : false })} /> Termine und Aufgaben per Ziehen verschieben</label>
+      </div>
+
+      <div class="sec">
+        <h3>Feiertage</h3>
+        <div class="rows">
+          ${this._holidayList.map(
+            (id, i) => html`<div class="row">
+              ${sel(id, entOpts(["calendar"]), (v) => this._holidayChange(i, v))}
+              <button class="del" @click=${() => this._holidayChange(i, "")} title="entfernen">✕</button>
+            </div>`
+          )}
+        </div>
+        ${sel(
+          "",
+          entOpts(["calendar"]).filter((o) => o.value !== c.entity && !this._holidayList.includes(o.value)),
+          (v) => this._holidayAdd(v),
+          "+ Feiertagskalender hinzufügen"
+        )}
+        <p class="hint">
+          Der Name des Feiertags erscheint unter dem Datum, die Spalte wird leicht schraffiert. Die Einträge dieser Kalender erscheinen nicht
+          im Raster.
+        </p>
       </div>
 
       <div class="sec">

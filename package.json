@@ -1,11 +1,12 @@
 {
   "name": "family-week-planner-card",
-  "version": "0.9.1",
+  "version": "0.10.0",
   "description": "Editable person-by-day family week planner card for Home Assistant, backed by a single calendar entity with Person|Icon: Title events.",
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "dev": "node build.mjs --serve"
+    "dev": "node build.mjs --serve",
+    "test": "node --test \"test/**/*.test.mjs\""
   },
   "keywords": [
     "home-assistant",
@@ -18,7 +19,7 @@
   "author": "psewar",
   "license": "MIT",
   "devDependencies": {
-    "esbuild": "^0.23.1",
-    "lit": "^3.2.1"
+    "esbuild": "^0.28.2",
+    "lit": "^3.3.3"
   }
 }

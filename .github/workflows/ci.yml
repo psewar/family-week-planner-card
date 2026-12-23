@@ -12,12 +12,12 @@ jobs:
   check:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0  # scripts/check.sh checks the commits of the pull request or push (ADR-0001)
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: lts/*  # the newest long-term support release, as used locally
           cache: npm
       - run: npm ci
       - name: Checks (personal and site information with the generic rules only)
