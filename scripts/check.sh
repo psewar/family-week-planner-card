@@ -23,6 +23,9 @@ else
 fi
 python3 -m unittest discover -s tools -p "test_*.py"
 
+echo "== unit tests"
+npm test --silent
+
 echo "== one version everywhere"
 node -e '
   const fs = require("fs");

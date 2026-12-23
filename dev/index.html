@@ -138,6 +138,9 @@
       let tid = 500;
       const findTodo = (entity, ref) => (TODOS[entity] || []).find((x) => x.uid === ref || x.summary === ref);
 
+      // Holiday calendar (read-only, all-day, exclusive end) – shown in the day header, not in the grid.
+      const HOLIDAYS = [allday(3, "Feiertag"), allday(5, "Stadtfest"), allday(5, "Schulfrei")];
+
       const toDate = (o) => (o.dateTime ? new Date(o.dateTime) : new Date(o.date + "T00:00:00"));
       const clone = (o) => JSON.parse(JSON.stringify(o));
 
@@ -265,6 +268,8 @@
         language: "de",
         states: {
           "calendar.familie": { state: "on", last_updated: new Date().toISOString(), attributes: {} },
+          "calendar.feiertage": { state: "off", last_updated: new Date().toISOString(), attributes: { friendly_name: "Feiertage" } },
+          "calendar.schulferien": { state: "off", last_updated: new Date().toISOString(), attributes: { friendly_name: "Schulferien" } },
           // optional rows helper (used when the page is opened with ?rows): no "Rest" -> auto-appended
           "input_select.familienplaner_zeilen": {
             state: "Familie:#7e57c2",
@@ -283,6 +288,11 @@
         localize: (k) => k,
         async callApi(method, path) {
           const q = new URLSearchParams(path.split("?")[1] || "");
+          if (path.startsWith("calendars/calendar.feiertage?")) {
+            const s = new Date(q.get("start"));
+            const e = new Date(q.get("end"));
+            return HOLIDAYS.filter((h) => toDate(h.start) < e && toDate(h.end) > s).map(clone);
+          }
           const out = expandAll(new Date(q.get("start")), new Date(q.get("end")));
           log(`GET ${method} → ${out.length} Termine`);
           return out;
@@ -401,6 +411,7 @@
         ...(useRowsHelper ? { persons_entity: "input_select.familienplaner_zeilen" } : {}),
         keyboard: true,
         icons_entity: "input_select.familienplaner_icons",
+        holiday_entities: ["calendar.feiertage"],
         todo_entities: [
           { entity: "todo.familienaufgaben", label: "Familie" },
           { entity: "todo.arbeit", label: "Arbeit", person: "Anna", icon: "Arbeit", prefix: false },

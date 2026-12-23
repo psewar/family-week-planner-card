@@ -52,6 +52,8 @@ row_height: auto              # optional: "auto" (default) fills the viewport he
 row_min_height: 64            # optional
 row_max_height: 420           # optional
 icons_entity: input_select.familienplaner_icons   # optional, see "Icons maintained in HA"
+holiday_entities:             # optional, see "Holidays"
+  - calendar.public_holidays
 show_toolbar: true            # optional, week navigation + "Heute"
 keyboard: auto                # optional: true | false | auto — built-in on-screen keyboard for the
                               #   title field (auto = show on touch devices). Set false if the OS
@@ -90,6 +92,24 @@ Each option is `Name`, `Name:#rrggbb`, `Name:r,g,b` or `Name:#rrggbb:Label`, in 
 (reorder the options in the helper). When the entity exists and yields at least one entry it
 replaces `persons`; the fallback row is appended when missing. Use this if you want to edit rows
 from the phone app under *Helfer* – otherwise the visual editor is the simpler place.
+
+### Holidays (optional)
+
+Name one or more calendars that hold holidays (for example a holiday integration or a public ICS
+feed added as a remote calendar):
+
+```yaml
+holiday_entities:
+  - calendar.public_holidays
+  - calendar.school_holidays    # optional, any number
+```
+
+For every day of the shown week that one of these calendars covers, the card writes the holiday's
+name below the date in the day header (several names are joined with ` · `, long ones are cut
+off and shown in full on hover) and lays a very light diagonal hatching over the whole day column.
+The entries of these calendars are **not** shown in the grid and cannot be edited from the card.
+A single entity id instead of a list also works. In the visual editor this is the *Feiertage*
+section.
 
 ### Touch-native dialog
 
@@ -205,6 +225,7 @@ icon: "🔄"                    # optional, "" to hide
 npm install
 npm run dev     # esbuild watch + dev server with a mock Home Assistant at /dev/index.html
 npm run build   # minified dist/family-week-planner-card.js
+npm test        # unit tests (node --test)
 ```
 
 ## Credits
